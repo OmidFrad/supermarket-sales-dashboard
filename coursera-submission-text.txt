@@ -1,0 +1,13 @@
+Project Title:
+Supermarket Sales Dashboard in SAS Visual Analytics
+
+Title:
+Supermarket Sales Performance Dashboard
+
+Caption:
+An interactive sales dashboard analyzing supermarket sales by product, customer segment, region, ship mode, and time period.
+
+Description:
+I created an interactive sales dashboard using a supermarket sales dataset. The dashboard includes two pages: Sales Overview and Product & Customer Analysis. The first page shows total sales, total orders, average order value, monthly sales trends, and sales by region, category, and ship mode. The second page focuses on customer segments, product sub-categories, and top products by sales.
+
+The dashboard includes filters for region, category, segment, and ship mode. I also applied display rules to highlight high, medium, and low performance areas. The dashboard helps users identify top-performing regions, strongest product categories, customer behavior patterns, and revenue trends.

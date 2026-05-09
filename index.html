@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Supermarket Sales Dashboard</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <script src="data.js"></script>
+  <style>
+    :root { --bg:#f5f7fb; --card:#ffffff; --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb; --accent:#2563eb; --good:#16a34a; --warn:#f59e0b; --bad:#dc2626; }
+    *{box-sizing:border-box} body{margin:0;font-family:Inter,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+    header{background:#0f172a;color:#fff;padding:26px 34px} header h1{margin:0;font-size:30px} header p{margin:8px 0 0;color:#cbd5e1}
+    .wrap{padding:24px 34px;max-width:1400px;margin:0 auto}.tabs{display:flex;gap:10px;margin-bottom:18px}.tab{border:1px solid var(--line);background:#fff;padding:10px 16px;border-radius:10px;cursor:pointer;font-weight:600}.tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+    .filters{display:grid;grid-template-columns:repeat(5,minmax(160px,1fr));gap:12px;background:#fff;border:1px solid var(--line);padding:16px;border-radius:16px;margin-bottom:18px}.filter label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}.filter select{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:#fff}.btn{padding:9px 12px;border:0;border-radius:8px;background:#111827;color:white;cursor:pointer;margin-top:18px}
+    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}.kpi{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px}.kpi .label{font-size:13px;color:var(--muted)}.kpi .value{font-size:26px;font-weight:800;margin-top:6px}.kpi .note{font-size:12px;margin-top:8px}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px}.card h3{margin:0 0 8px;font-size:16px}.plot{height:380px}.full{grid-column:1/-1}.insight{background:#fff;border-left:5px solid var(--accent);padding:14px;border-radius:12px;margin:16px 0;color:#374151}.page{display:none}.page.active{display:block}
+    table{width:100%;border-collapse:collapse;font-size:14px} th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line)} th{background:#f9fafb}
+    @media(max-width:900px){.filters{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}.plot{height:320px}}
+  </style>
+</head>
+<body>
+<header>
+  <h1>Supermarket Sales Performance Dashboard</h1>
+  <p>Interactive sales analysis by time, region, product category, customer segment, and shipping mode.</p>
+</header>
+<div class="wrap">
+  <div class="tabs">
+    <button class="tab active" onclick="showPage('overview')">Page 1: Sales Overview</button>
+    <button class="tab" onclick="showPage('analysis')">Page 2: Product & Customer Analysis</button>
+  </div>
+  <div class="filters">
+    <div class="filter"><label>Region</label><select id="region"></select></div>
+    <div class="filter"><label>Category</label><select id="category"></select></div>
+    <div class="filter"><label>Segment</label><select id="segment"></select></div>
+    <div class="filter"><label>Ship Mode</label><select id="ship"></select></div>
+    <div class="filter"><button class="btn" onclick="resetFilters()">Reset filters</button></div>
+  </div>
+
+  <section id="overview" class="page active">
+    <div class="kpis">
+      <div class="kpi"><div class="label">Total Sales</div><div class="value" id="kpiSales"></div><div class="note good">Display rule: higher sales are favorable</div></div>
+      <div class="kpi"><div class="label">Total Orders</div><div class="value" id="kpiOrders"></div><div class="note">Count of transaction rows</div></div>
+      <div class="kpi"><div class="label">Average Order Value</div><div class="value" id="kpiAOV"></div><div class="note warn">Shows purchasing intensity</div></div>
+      <div class="kpi"><div class="label">Top Region</div><div class="value" id="kpiTopRegion"></div><div class="note good">Best-performing region by sales</div></div>
+    </div>
+    <div class="insight" id="overviewInsight"></div>
+    <div class="grid">
+      <div class="card"><h3>Sales Trend by Month</h3><div id="trend" class="plot"></div></div>
+      <div class="card"><h3>Sales by Region</h3><div id="regionChart" class="plot"></div></div>
+      <div class="card"><h3>Sales by Category</h3><div id="categoryChart" class="plot"></div></div>
+      <div class="card"><h3>Sales by Ship Mode</h3><div id="shipChart" class="plot"></div></div>
+    </div>
+  </section>
+
+  <section id="analysis" class="page">
+    <div class="insight" id="analysisInsight"></div>
+    <div class="grid">
+      <div class="card"><h3>Sales by Customer Segment</h3><div id="segmentChart" class="plot"></div></div>
+      <div class="card"><h3>Sales by Sub-Category</h3><div id="subCategoryChart" class="plot"></div></div>
+      <div class="card full"><h3>Top 10 Products by Sales</h3><div id="productChart" class="plot"></div></div>
+      <div class="card full"><h3>Top Products Table</h3><table id="productTable"></table></div>
+    </div>
+  </section>
+</div>
+<script>
+const fmtMoney = v => '$' + Math.round(v).toLocaleString();
+const fmtNum = v => Math.round(v).toLocaleString();
+const sum = arr => arr.reduce((a,b)=>a+(+b.Sales||0),0);
+function unique(field){ return ['All', ...Array.from(new Set(SALES_DATA.map(d=>d[field]).filter(Boolean))).sort()]; }
+function fillSelect(id, values){ const el=document.getElementById(id); el.innerHTML=values.map(v=>`<option>${v}</option>`).join(''); el.onchange=render; }
+function filtered(){
+  const r=document.getElementById('region').value, c=document.getElementById('category').value, s=document.getElementById('segment').value, sh=document.getElementById('ship').value;
+  return SALES_DATA.filter(d=>(r==='All'||d.Region===r)&&(c==='All'||d.Category===c)&&(s==='All'||d.Segment===s)&&(sh==='All'||d['Ship Mode']===sh));
+}
+function groupBy(data, field){ const m={}; data.forEach(d=>{const k=d[field]||'Unknown'; m[k]=(m[k]||0)+(+d.Sales||0);}); return Object.entries(m).sort((a,b)=>b[1]-a[1]); }
+function groupByMonth(data){ const m={}; data.forEach(d=>{const k=(d['Order Date']||'').slice(0,7); if(k) m[k]=(m[k]||0)+(+d.Sales||0);}); return Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0])); }
+function colors(vals){ const max=Math.max(...vals,1); return vals.map(v=> v>max*.66 ? '#16a34a' : v>max*.33 ? '#f59e0b' : '#dc2626'); }
+function bar(id, titleData, horizontal=false){
+  const labels=titleData.map(x=>x[0]), vals=titleData.map(x=>x[1]);
+  const trace=horizontal?{type:'bar',x:vals,y:labels,orientation:'h',marker:{color:colors(vals)},hovertemplate:'%{y}<br>Sales: $%{x:,.0f}<extra></extra>'}:{type:'bar',x:labels,y:vals,marker:{color:colors(vals)},hovertemplate:'%{x}<br>Sales: $%{y:,.0f}<extra></extra>'};
+  Plotly.newPlot(id,[trace],{margin:{t:20,l:horizontal?180:50,r:20,b:horizontal?40:90},paper_bgcolor:'#fff',plot_bgcolor:'#fff',yaxis:{gridcolor:'#eef2f7'},xaxis:{gridcolor:'#eef2f7'}},{responsive:true,displayModeBar:false});
+}
+function render(){
+  const data=filtered(); const total=sum(data); const orders=data.length; const aov=orders?total/orders:0;
+  const regions=groupBy(data,'Region'); const topRegion=regions[0]?.[0]||'N/A';
+  document.getElementById('kpiSales').textContent=fmtMoney(total); document.getElementById('kpiOrders').textContent=fmtNum(orders); document.getElementById('kpiAOV').textContent=fmtMoney(aov); document.getElementById('kpiTopRegion').textContent=topRegion;
+  const topCat=groupBy(data,'Category')[0]?.[0]||'N/A'; const topSeg=groupBy(data,'Segment')[0]?.[0]||'N/A';
+  document.getElementById('overviewInsight').textContent=`Insight: For the current filter selection, total sales are ${fmtMoney(total)} across ${fmtNum(orders)} orders. The strongest region is ${topRegion}, and the leading product category is ${topCat}.`;
+  document.getElementById('analysisInsight').textContent=`Insight: Customer and product analysis shows that ${topSeg} is the strongest segment under the selected filters. Sub-category and product views reveal where most revenue is concentrated.`;
+  const months=groupByMonth(data); Plotly.newPlot('trend',[{type:'scatter',mode:'lines+markers',x:months.map(x=>x[0]),y:months.map(x=>x[1]),hovertemplate:'%{x}<br>Sales: $%{y:,.0f}<extra></extra>'}],{margin:{t:20,l:60,r:20,b:60},paper_bgcolor:'#fff',plot_bgcolor:'#fff',yaxis:{gridcolor:'#eef2f7'},xaxis:{gridcolor:'#eef2f7'}},{responsive:true,displayModeBar:false});
+  bar('regionChart', regions); bar('categoryChart', groupBy(data,'Category')); bar('shipChart', groupBy(data,'Ship Mode')); bar('segmentChart', groupBy(data,'Segment')); bar('subCategoryChart', groupBy(data,'Sub-Category').slice(0,15), true); bar('productChart', groupBy(data,'Product Name').slice(0,10), true);
+  const rows=groupBy(data,'Product Name').slice(0,10); document.getElementById('productTable').innerHTML='<tr><th>Rank</th><th>Product Name</th><th>Sales</th><th>Performance Rule</th></tr>'+rows.map((r,i)=>`<tr><td>${i+1}</td><td>${r[0]}</td><td>${fmtMoney(r[1])}</td><td class="${i<3?'good':i<7?'warn':'bad'}">${i<3?'High':i<7?'Medium':'Low'}</td></tr>`).join('');
+}
+function resetFilters(){ ['region','category','segment','ship'].forEach(id=>document.getElementById(id).value='All'); render(); }
+function showPage(id){ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active')); document.getElementById(id).classList.add('active'); document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active')); event.target.classList.add('active'); setTimeout(render,50); }
+fillSelect('region',unique('Region')); fillSelect('category',unique('Category')); fillSelect('segment',unique('Segment')); fillSelect('ship',unique('Ship Mode')); render();
+</script>
+</body>
+</html>
